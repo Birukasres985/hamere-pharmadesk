@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PharmaDesk</title>
+<style>
+:root{--bg:#f6f7f3;--card:#fff;--ink:#14211b;--mut:#5d6b63;--line:#dde2da;--g:#1f6f54;--a:#b87a10;--r:#b3372a}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1713;--card:#17221c;--ink:#e8efe9;--mut:#9aa9a0;--line:#2a3a31;--g:#3f9c78;--a:#e3a93f;--r:#f08a7c;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+nav{background:var(--g);display:flex;gap:4px;padding:8px;overflow-x:auto;align-items:center}nav b{color:#fff;margin:0 10px}nav button{background:none;border:0;color:#fff;padding:8px 10px;border-radius:6px;font:inherit;cursor:pointer;opacity:.85;white-space:nowrap}nav button.on{background:rgba(255,255,255,.2);opacity:1;font-weight:600}
+main{padding:16px;max-width:980px;margin:auto}h2{margin:0 0 12px}h3{margin:0 0 8px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.row>*{flex:1 1 130px}
+input,select,button.b{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);min-width:0}
+button.b{background:var(--g);color:#fff;border-color:var(--g);cursor:pointer;flex:0 0 auto}button.s{background:var(--card)!important;color:var(--ink)!important;border-color:var(--line)!important}button.d{background:var(--r)!important;border-color:var(--r)!important}
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:500}.n{text-align:right}
+.mut{color:var(--mut);font-size:13px}.err{color:var(--r);font-weight:500}.ok{color:var(--g);font-weight:500}
+#login{max-width:340px;margin:12vh auto;padding:0 16px}
+</style></head><body>
+<div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),fmt=n=>(+n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let T=sessionStorage.getItem('t'),R=sessionStorage.getItem('r'),tab='',cart=[],msg='',bad=false;
+const LAB={sell:'Sell',queue:'Queue',till:'Till',stock:'Stock',expiry:'Expiry',credit:'Credit',suppliers:'Suppliers',register:'Controlled',reports:'Reports',users:'Staff'};
+const TABS={owner:['sell','queue','till','stock','expiry','credit','suppliers','register','reports','users'],pharmacist:['sell','stock','expiry','credit','register'],cashier:['queue','till','credit'],storekeeper:['stock','expiry','suppliers']};
+async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:{'Content-Type':'application/json',authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});let j=null;try{j=await r.json()}catch(e){}
+ if(!r.ok){if(r.status===401&&T){logout();return}throw new Error(Array.isArray(j?.detail)?'Check the form fields.':(j?.detail||'Request failed'))}return j}
+const v=id=>$('#'+id).value, say=(m,e=false)=>{msg=m;bad=e};
+async function act(f){try{await f()}catch(e){say(e.message,true)}render()}
+function logout(){T=R=null;sessionStorage.clear();render()}
+function loginView(){return `<div id="login"><h2>PharmaDesk</h2><div class="card"><div class="row"><input id="u" placeholder="Username" autocomplete="username"></div><div class="row"><input id="p" type="password" placeholder="Password (6+ characters)" autocomplete="current-password"></div><div class="row"><button class="b" onclick="doLogin()">Log in</button><button class="b s" onclick="doSetup()">First time: create owner</button></div>${msg?`<p class="${bad?'err':'ok'}">${esc(msg)}</p>`:''}</div></div>`}
+async function doLogin(){try{const r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:v('u'),password:v('p')})});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Enter a username and a password of 6+ characters.');T=j.token;R=j.role;sessionStorage.setItem('t',T);sessionStorage.setItem('r',R);tab=TABS[R][0];say('')}catch(e){say(e.message,true)}render()}
+async function doSetup(){try{const r=await fetch('/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:v('u'),password:v('p')})});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Enter a username and a password of 6+ characters.');say('Owner created. Log in now.')}catch(e){say(e.message,true)}render()}
+async function render(){const app=$('#app');if(!T){app.innerHTML=loginView();msg='';return}
+ if(!tab||!TABS[R].includes(tab))tab=TABS[R][0];
+ let body;try{body=await V[tab]()}catch(e){body=`<p class="err">${esc(e.message)}</p>`}
+ app.innerHTML=`<nav><b>PharmaDesk</b>${TABS[R].map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';render()">${LAB[t]}</button>`).join('')}<button onclick="logout()" style="margin-left:auto">Log out (${esc(R)})</button></nav><main>${msg?`<p class="${bad?'err':'ok'}">${esc(msg)}</p>`:''}${body}</main>`;msg=''}
+const tbl=(h,rows,empty)=>`<div class="card tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${h.length}" class="mut">${empty}</td></tr>`}</table></div>`;
+const V={
+async sell(){const q=window._q||'';const hits=q?await api('/products?q='+encodeURIComponent(q)):[];const cs=await api('/customers');
+ const tot=cart.reduce((s,c)=>s+c.qty*c.price,0);
+ return `<h2>Sell</h2><div class="card"><div class="row"><input id="q" placeholder="Scan barcode or type a name" value="${esc(q)}" onkeydown="if(event.key==='Enter'){window._q=this.value;render()}"><button class="b s" onclick="window._q=v('q');render()">Search</button></div>${hits.map(p=>`<div class="row"><span>${esc(p.name)}${p.controlled?' (controlled)':''}</span><span class="mut">${fmt(p.price)} birr · ${p.in_stock} in stock</span><button class="b s" onclick='addC(${JSON.stringify({id:p.id,name:p.name,price:p.price})})'>Add</button></div>`).join('')||(q?'<p class="mut">No match.</p>':'')}</div>
+ <div class="card"><h3>Cart</h3>${cart.map((c,i)=>`<div class="row"><span>${esc(c.name)}</span><input type="number" min="1" value="${c.qty}" style="max-width:80px" onchange="cart[${i}].qty=Math.max(1,+this.value||1);render()"><span class="n">${fmt(c.qty*c.price)}</span><button class="b s" onclick="cart.splice(${i},1);render()">Remove</button></div>`).join('')||'<p class="mut">Cart is empty.</p>'}
+ ${cart.length?`<p><b>Total ${fmt(tot)} birr</b></p><div class="row"><input id="rx" placeholder="Prescription no. (controlled items)"><select id="cu"><option value="">No credit customer</option>${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select><button class="b" onclick="sendQ()">Send to queue</button></div>`:''}</div>`},
+async queue(){const q=await api('/queue'),cs=await api('/customers');
+ return `<h2>Queue</h2>${tbl(['No.','Prepared by','Items','Total','Payment',''],q.map(x=>`<tr><td>${x.queue_no}</td><td>${esc(x.prepared_by)}</td><td>${x.items}</td><td class="n">${fmt(x.total)}</td><td><select id="m${x.id}"><option>cash</option><option>card</option><option>bank</option><option>mobile</option><option>credit</option></select> <select id="c${x.id}"><option value="">Credit customer</option>${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></td><td><button class="b" onclick="payQ(${x.id})">Take payment</button> <button class="b s" onclick="remQ(${x.id})">Remove</button></td></tr>`),'Nobody in the queue.')}<button class="b s" onclick="render()">Refresh</button>`},
+async till(){return `<h2>Till and shift</h2><div class="card"><h3>Open a shift</h3><div class="row"><input id="fl" type="number" placeholder="Opening float"><button class="b s" onclick="act(async()=>{await api('/shifts/open','POST',{float_amt:+v('fl')||0});say('Shift opened.')})">Open shift</button></div></div><div class="card"><h3>Close your shift</h3><p class="mut">Count the cash first. The expected amount appears only after you send your count.</p><div class="row"><input id="cc" type="number" placeholder="Cash counted"><button class="b" onclick="closeS()">Close shift</button></div></div>`},
+async stock(){const ps=await api('/products?q='),bs=await api('/expiry?days=36500');
+ return `<h2>Stock</h2><div class="card"><h3>New product</h3><div class="row"><input id="pn" placeholder="Name"><input id="pb" placeholder="Barcode"><input id="pp" type="number" placeholder="Selling price"><label class="mut"><input id="pc" type="checkbox" style="min-width:0"> Controlled</label><button class="b s" onclick="newP()">Add product</button></div></div>
+ <div class="card"><h3>Receive a delivery</h3><div class="row"><select id="rp">${ps.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="rb" placeholder="Batch no."><input id="re" type="date"><input id="rq" type="number" placeholder="Quantity"><input id="rc" type="number" placeholder="Cost each"><input id="rs" placeholder="Supplier"><button class="b" onclick="recv()">Save delivery</button></div></div>
+ ${tbl(['Product','Batch','Expiry','Qty','Days left'],bs.map(b=>`<tr><td>${esc(b.product)}</td><td>${esc(b.batch_no)}</td><td>${b.expiry}</td><td class="n">${b.qty}</td><td class="n ${b.days_left<0?'err':''}">${b.days_left<0?'expired':b.days_left}</td></tr>`),'No stock yet.')}`},
+async expiry(){const bs=await api('/expiry?days=90');
+ return `<h2>Expiry warnings (next 90 days)</h2>${tbl(['Product','Batch','Expiry','Qty','Value at cost','Days left',''],bs.map(b=>`<tr><td>${esc(b.product)}</td><td>${esc(b.batch_no)}</td><td>${b.expiry}</td><td class="n">${b.qty}</td><td class="n">${fmt(b.value_at_cost)}</td><td class="${b.days_left<0?'err':''}">${b.days_left<0?'expired':b.days_left}</td><td>${b.days_left<0?`<button class="b d" onclick="act(async()=>{await api('/stock/${b.batch_id}/write-off','POST');say('Written off.')})">Write off</button>`:''}</td></tr>`),'Nothing expiring soon.')}`},
+async credit(){const cs=await api('/customers');
+ return `<h2>Credit customers</h2><div class="card"><div class="row"><input id="cn" placeholder="Customer name"><button class="b" onclick="act(async()=>{await api('/customers?name='+encodeURIComponent(v('cn')),'POST');say('Customer added.')})">Add customer</button></div></div>${tbl(['Customer','Owes (birr)','Payment'],cs.map(c=>`<tr><td>${esc(c.name)}</td><td class="n">${fmt(c.balance)}</td><td><input id="cp${c.id}" type="number" placeholder="Amount" style="width:100px"> <button class="b s" onclick="act(async()=>{await api('/customers/${c.id}/payments?amount='+(+v('cp${c.id}')||0),'POST');say('Payment recorded.')})">Record</button></td></tr>`),'No credit customers yet.')}`},
+async suppliers(){const ss=await api('/suppliers');
+ return `<h2>Suppliers</h2>${tbl(['Supplier','You owe (birr)','Payment'],ss.map(s=>`<tr><td>${esc(s.name)}</td><td class="n">${fmt(s.owed)}</td><td><input id="sp${s.id}" type="number" placeholder="Amount" style="width:100px"> <button class="b s" onclick="act(async()=>{await api('/suppliers/${s.id}/payments?amount='+(+v('sp${s.id}')||0),'POST');say('Payment recorded.')})">Pay</button></td></tr>`),'Suppliers appear when you receive a delivery with a supplier name.')}`},
+async register(){const r=await api('/register');
+ return `<h2>Controlled medicines register</h2>${tbl(['Date','Medicine','Batch','Qty','Prescription','Dispensed by'],r.map(x=>`<tr><td>${new Date(x.time).toLocaleString()}</td><td>${esc(x.product)}</td><td>${esc(x.batch)}</td><td class="n">${x.qty}</td><td>${esc(x.prescription)}</td><td>${esc(x.by)}</td></tr>`),'No entries yet.')}`},
+async reports(){const s=await api('/reports/summary');
+ return `<h2>Reports</h2><div class="card"><p>Sales: <b>${fmt(s.sales)}</b> birr · Margin: <b>${fmt(s.margin)}</b> · Written off: <b>${fmt(s.written_off)}</b></p><button class="b s" onclick="dlCsv()">Download sales CSV</button></div>`},
+async users(){return `<h2>Staff</h2><div class="card"><div class="row"><input id="nu" placeholder="Username"><input id="np" type="password" placeholder="Password (6+)"><select id="nr"><option>pharmacist</option><option>cashier</option><option>storekeeper</option><option>owner</option></select><button class="b" onclick="act(async()=>{await api('/users','POST',{username:v('nu'),password:v('np'),role:v('nr')});say('Staff account created.')})">Add staff</button></div></div>`}};
+function addC(p){const c=cart.find(x=>x.id===p.id);c?c.qty++:cart.push({...p,qty:1});window._q='';render()}
+const sendQ=()=>act(async()=>{const r=await api('/sales','POST',{lines:cart.map(c=>({product_id:c.id,qty:c.qty})),prescription:v('rx'),customer_id:v('cu')?+v('cu'):null});cart=[];say('Sent to the queue as '+r.queue_no+'.')});
+const payQ=id=>act(async()=>{const r=await api('/sales/'+id+'/pay','POST',{method:v('m'+id),customer_id:v('c'+id)?+v('c'+id):null});say('Paid. Receipt '+r.receipt_no+', '+fmt(r.total)+' birr.')});
+const remQ=id=>act(async()=>{await api('/sales/'+id+'/remove','POST');say('Removed. Stock returned.')});
+const closeS=()=>act(async()=>{if(v('cc')==='')throw new Error('Enter the cash you counted.');const r=await api('/shifts/close','POST',{counted:+v('cc')});say(`Closed. Expected ${fmt(r.expected)}, counted ${fmt(r.counted)}. `+(Math.abs(r.gap)<.01?'No gap.':'Gap: '+fmt(r.gap)+' birr.'),Math.abs(r.gap)>=.01)});
+const newP=()=>act(async()=>{await api('/products','POST',{name:v('pn'),barcode:v('pb'),price:+v('pp'),controlled:$('#pc').checked});say('Product added.')});
+const recv=()=>act(async()=>{if(!v('rp'))throw new Error('Add a product first.');await api('/stock/receive','POST',{product_id:+v('rp'),batch_no:v('rb'),expiry:v('re'),qty:+v('rq'),cost:+v('rc')||0,supplier:v('rs')});say('Delivery saved.')});
+async function dlCsv(){const r=await fetch('/reports/sales.csv',{headers:{authorization:'Bearer '+T}});const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='sales.csv';a.click()}
+render();
+</script></body></html>

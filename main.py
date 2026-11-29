@@ -1,8 +1,10 @@
+"""PharmaDesk API: FastAPI + SQLAlchemy. SQLite by default, PostgreSQL via DATABASE_URL."""
 import csv, hashlib, hmac, io, os, secrets
 from datetime import date, datetime, timedelta, timezone
 import jwt
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, DateTime, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
@@ -230,7 +232,6 @@ def remove(sid: int, s: Session = Depends(db), me: User = Depends(need("cashier"
     for i in sale.items: s.get(Batch, i.batch_id).qty += i.qty   # put the stock back
     sale.status = "removed"; s.commit(); return {"ok": True}
 
-# ---------- till (blind count) ----------
 class Open(BaseModel): float_amt: float = Field(ge=0, default=0)
 @app.post("/shifts/open")
 def open_shift(b: Open, s: Session = Depends(db), me: User = Depends(need("cashier"))):
@@ -288,3 +289,7 @@ def sales_csv(s: Session = Depends(db), me: User = Depends(need("owner"))):
     buf = io.StringIO(); w = csv.writer(buf); w.writerow(["receipt", "paid_at", "method", "cashier", "prepared_by", "total"])
     for x in s.scalars(select(Sale).where(Sale.status == "paid").order_by(Sale.id)): w.writerow([x.receipt_no, x.paid_at, x.method, x.cashier, x.prepared_by, x.total])
     buf.seek(0); return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv")
+
+
+
+app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static"), html=True), name="web")
