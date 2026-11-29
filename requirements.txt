@@ -1,0 +1,5 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+pyjwt
+psycopg2-binary
