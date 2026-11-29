@@ -1,4 +1,3 @@
-"""PharmaDesk API: FastAPI + SQLAlchemy. SQLite by default, PostgreSQL via DATABASE_URL."""
 import csv, hashlib, hmac, io, os, secrets
 from datetime import date, datetime, timedelta, timezone
 import jwt
@@ -10,8 +9,10 @@ from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, DateTime, cr
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./pharmadesk.db")
-if DB_URL.startswith("postgres://"):
-    DB_URL = DB_URL.replace("postgres://", "postgresql://", 1)
+for old in ("postgres://", "postgresql://"):
+    if DB_URL.startswith(old):
+        DB_URL = "postgresql+psycopg2://" + DB_URL[len(old):]
+        break
 SECRET = os.getenv("SECRET_KEY") or secrets.token_hex(32)   # set SECRET_KEY in production
 engine = create_engine(DB_URL, connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
