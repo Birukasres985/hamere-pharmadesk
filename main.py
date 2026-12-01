@@ -10,8 +10,10 @@ from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, DateTime, cr
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./pharmadesk.db")
-if DB_URL.startswith("postgres://"):
-    DB_URL = DB_URL.replace("postgres://", "postgresql://", 1)
+for _old in ("postgres://", "postgresql://"):   # name the driver so SQLAlchemy uses psycopg2
+    if DB_URL.startswith(_old):
+        DB_URL = "postgresql+psycopg2://" + DB_URL[len(_old):]
+        break
 SECRET = os.getenv("SECRET_KEY") or secrets.token_hex(32)   # set SECRET_KEY in production
 engine = create_engine(DB_URL, connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
@@ -235,7 +237,7 @@ def remove(sid: int, s: Session = Depends(db), me: User = Depends(need("cashier"
     for i in sale.items: s.get(Batch, i.batch_id).qty += i.qty   # put the stock back
     sale.status = "removed"; s.commit(); return {"ok": True}
 
-# ---------- till (blind count) ----------
+# ------- till (blind count) ----------
 class Open(BaseModel): float_amt: float = Field(ge=0, default=0)
 @app.post("/shifts/open")
 def open_shift(b: Open, s: Session = Depends(db), me: User = Depends(need("cashier"))):
@@ -252,7 +254,7 @@ def close_shift(b: Close, s: Session = Depends(db), me: User = Depends(need("cas
     sh.expected, sh.counted, sh.closed = sh.float_amt + cash, b.counted, now(); s.commit()
     return {"expected": sh.expected, "counted": b.counted, "gap": b.counted - sh.expected}
 
-# ---- credit & suppliers ----------
+# ------- credit & suppliers ----------
 @app.post("/customers")
 def add_customer(name: str, s: Session = Depends(db), me: User = Depends(need("cashier", "pharmacist"))):
     c = Customer(name=name); s.add(c); s.commit(); return {"id": c.id}
