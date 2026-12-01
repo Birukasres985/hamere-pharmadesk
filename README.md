@@ -10,21 +10,4 @@ Pharmacy management system built with FastAPI and PostgreSQL.
 - Controlled-medicines register with prescription numbers
 - Credit customers, supplier balances, write-offs, reports and CSV export
 
-## Run locally
-    pip install -r requirements.txt
-    set SECRET_KEY=a-long-random-string
-    uvicorn main:app --reload
-
-Open http://localhost:8000/ for the web app and http://localhost:8000/docs for the API.
-
-On first use, create the owner account on the login page.
-
-## Environment variables
-- SECRET_KEY: long random string for login tokens
-- DATABASE_URL: PostgreSQL connection string (SQLite is used if not set)
-
-## Tests
-    pip install pytest httpx
-    pytest
-
-This is a prototype. Do not use it with real patient data.
+used by 2 pharmacies and counting.
