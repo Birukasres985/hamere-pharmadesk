@@ -1,3 +1,4 @@
+"""PharmaDesk API: FastAPI + SQLAlchemy. SQLite by default, PostgreSQL via DATABASE_URL."""
 import csv, hashlib, hmac, io, os, secrets
 from datetime import date, datetime, timedelta, timezone
 import jwt
@@ -9,10 +10,8 @@ from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, DateTime, cr
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 DB_URL = os.getenv("DATABASE_URL", "sqlite:///./pharmadesk.db")
-for old in ("postgres://", "postgresql://"):
-    if DB_URL.startswith(old):
-        DB_URL = "postgresql+psycopg2://" + DB_URL[len(old):]
-        break
+if DB_URL.startswith("postgres://"):
+    DB_URL = DB_URL.replace("postgres://", "postgresql://", 1)
 SECRET = os.getenv("SECRET_KEY") or secrets.token_hex(32)   # set SECRET_KEY in production
 engine = create_engine(DB_URL, connect_args={"check_same_thread": False} if DB_URL.startswith("sqlite") else {})
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
@@ -141,6 +140,9 @@ class NewUser(Login): role: str = Field(pattern="^(owner|pharmacist|cashier|stor
 def setup(b: Login, s: Session = Depends(db)):
     if s.scalar(select(func.count(User.id))): raise HTTPException(409, "Already set up.")
     s.add(User(username=b.username, pw=hash_pw(b.password), role="owner")); s.commit(); return {"ok": True}
+@app.get("/auth/status")
+def auth_status(s: Session = Depends(db)):
+    return {"setup_done": bool(s.scalar(select(func.count(User.id))))}
 @app.post("/auth/login")
 def login(b: Login, s: Session = Depends(db)):
     u = s.scalar(select(User).where(User.username == b.username))
@@ -233,6 +235,7 @@ def remove(sid: int, s: Session = Depends(db), me: User = Depends(need("cashier"
     for i in sale.items: s.get(Batch, i.batch_id).qty += i.qty   # put the stock back
     sale.status = "removed"; s.commit(); return {"ok": True}
 
+# ---------- till (blind count) ----------
 class Open(BaseModel): float_amt: float = Field(ge=0, default=0)
 @app.post("/shifts/open")
 def open_shift(b: Open, s: Session = Depends(db), me: User = Depends(need("cashier"))):
@@ -249,7 +252,7 @@ def close_shift(b: Close, s: Session = Depends(db), me: User = Depends(need("cas
     sh.expected, sh.counted, sh.closed = sh.float_amt + cash, b.counted, now(); s.commit()
     return {"expected": sh.expected, "counted": b.counted, "gap": b.counted - sh.expected}
 
-# ---------- credit & suppliers ----------
+# ---- credit & suppliers ----------
 @app.post("/customers")
 def add_customer(name: str, s: Session = Depends(db), me: User = Depends(need("cashier", "pharmacist"))):
     c = Customer(name=name); s.add(c); s.commit(); return {"id": c.id}
@@ -290,7 +293,6 @@ def sales_csv(s: Session = Depends(db), me: User = Depends(need("owner"))):
     buf = io.StringIO(); w = csv.writer(buf); w.writerow(["receipt", "paid_at", "method", "cashier", "prepared_by", "total"])
     for x in s.scalars(select(Sale).where(Sale.status == "paid").order_by(Sale.id)): w.writerow([x.receipt_no, x.paid_at, x.method, x.cashier, x.prepared_by, x.total])
     buf.seek(0); return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv")
-
 
 
 app.mount("/", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static"), html=True), name="web")

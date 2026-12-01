@@ -14,7 +14,11 @@ button.b{background:var(--g);color:#fff;border-color:var(--g);cursor:pointer;fle
 :focus-visible{outline:2px solid var(--a);outline-offset:2px}
 .tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mut);font-weight:500}.n{text-align:right}
 .mut{color:var(--mut);font-size:13px}.err{color:var(--r);font-weight:500}.ok{color:var(--g);font-weight:500}
-#login{max-width:340px;margin:12vh auto;padding:0 16px}
+#login{max-width:380px;margin:8vh auto;padding:0 16px}#login h2{font-size:26px;margin-bottom:4px}
+#login input:not([type=checkbox]){width:100%}.lab{display:block;margin:12px 0 4px;font-size:13px;color:var(--mut)}
+.banner{padding:10px 14px;border-radius:8px;margin:0 0 14px;font-weight:500}.banner.good{background:#e3f0ea;color:#14513c;border:1px solid #9fcdb9}.banner.bad{background:#f9e3df;color:#8a241a;border:1px solid #e3a69d}
+@media(prefers-color-scheme:dark){.banner.good{background:#1d3329;color:#a8e3c9;border-color:#2f6a52}.banner.bad{background:#3a1f1b;color:#f5b3a9;border-color:#7a3b33}}
+button.b:disabled{opacity:.6;cursor:wait}
 </style></head><body>
 <div id="app"></div>
 <script>
@@ -27,13 +31,30 @@ async function api(p,m='GET',b){const r=await fetch(p,{method:m,headers:{'Conten
 const v=id=>$('#'+id).value, say=(m,e=false)=>{msg=m;bad=e};
 async function act(f){try{await f()}catch(e){say(e.message,true)}render()}
 function logout(){T=R=null;sessionStorage.clear();render()}
-function loginView(){return `<div id="login"><h2>PharmaDesk</h2><div class="card"><div class="row"><input id="u" placeholder="Username" autocomplete="username"></div><div class="row"><input id="p" type="password" placeholder="Password (6+ characters)" autocomplete="current-password"></div><div class="row"><button class="b" onclick="doLogin()">Log in</button><button class="b s" onclick="doSetup()">First time: create owner</button></div>${msg?`<p class="${bad?'err':'ok'}">${esc(msg)}</p>`:''}</div></div>`}
-async function doLogin(){try{const r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:v('u'),password:v('p')})});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Enter a username and a password of 6+ characters.');T=j.token;R=j.role;sessionStorage.setItem('t',T);sessionStorage.setItem('r',R);tab=TABS[R][0];say('')}catch(e){say(e.message,true)}render()}
-async function doSetup(){try{const r=await fetch('/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:v('u'),password:v('p')})});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Enter a username and a password of 6+ characters.');say('Owner created. Log in now.')}catch(e){say(e.message,true)}render()}
-async function render(){const app=$('#app');if(!T){app.innerHTML=loginView();msg='';return}
+let SETUP=null,LOGIN_USER='';
+async function loadStatus(){try{const r=await fetch('/auth/status');SETUP=(await r.json()).setup_done}catch(e){SETUP=true}}
+const banner=()=>msg?`<div class="banner ${bad?'bad':'good'}" role="alert">${esc(msg)}</div>`:'';
+function loginView(){const first=SETUP===false;
+ return `<div id="login"><h2>PharmaDesk</h2><p class="mut">${first?'Welcome! Create the owner account to get started. You will add your staff after you log in.':'Log in to continue.'}</p>${banner()}<div class="card"><form onsubmit="event.preventDefault();${first?'doSetup()':'doLogin()'}">
+<label class="lab" for="u">Username</label><input id="u" autocomplete="username" value="${esc(LOGIN_USER)}" placeholder="At least 3 characters">
+<label class="lab" for="p">Password</label><input id="p" type="password" autocomplete="${first?'new-password':'current-password'}" placeholder="At least 6 characters">
+${first?'<label class="lab" for="p2">Confirm password</label><input id="p2" type="password" autocomplete="new-password" placeholder="Type the password again">':''}
+<label class="mut" style="display:flex;gap:6px;margin:10px 0;align-items:center"><input type="checkbox" style="min-width:0" onchange="['p','p2'].forEach(i=>{const e=$('#'+i);if(e)e.type=this.checked?'text':'password'})"> Show password</label>
+<button class="b" id="go" type="submit" style="width:100%">${first?'Create owner account':'Log in'}</button></form></div>
+<p class="mut">${first?'You only do this once. The owner creates staff accounts later.':'Staff accounts are created by the owner.'}</p></div>`}
+function check(first){const u=v('u').trim(),p=v('p');if(u.length<3)return 'Username must be at least 3 characters.';if(p.length<6)return 'Password must be at least 6 characters.';if(first&&p!==v('p2'))return 'The two passwords do not match.';return ''}
+function busy(on){const b=$('#go');if(b){b.disabled=on;b.textContent=on?'Please wait...':(SETUP===false?'Create owner account':'Log in')}}
+async function doLogin(){LOGIN_USER=v('u').trim();const e=check(false);if(e){say(e,true);return render()}busy(true);
+ try{const r=await fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:LOGIN_USER,password:v('p')})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Could not log in. Check your details.');T=j.token;R=j.role;sessionStorage.setItem('t',T);sessionStorage.setItem('r',R);tab=TABS[R][0];say('Welcome, '+LOGIN_USER+'!')}catch(e){say(e.message,true)}render()}
+async function doSetup(){LOGIN_USER=v('u').trim();const e=check(true);if(e){say(e,true);return render()}busy(true);
+ try{const r=await fetch('/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:LOGIN_USER,password:v('p')})});const j=await r.json().catch(()=>({}));
+  if(r.status===409){SETUP=true;throw new Error('An owner account already exists. Please log in.')}
+  if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Could not create the account. Check your details.');
+  SETUP=true;say('Success! Owner account "'+LOGIN_USER+'" was created. Now log in with your new password.')}catch(e){say(e.message,true)}render()}
+async function render(){const app=$('#app');if(!T){if(SETUP===null)await loadStatus();app.innerHTML=loginView();msg='';return}
  if(!tab||!TABS[R].includes(tab))tab=TABS[R][0];
  let body;try{body=await V[tab]()}catch(e){body=`<p class="err">${esc(e.message)}</p>`}
- app.innerHTML=`<nav><b>PharmaDesk</b>${TABS[R].map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';render()">${LAB[t]}</button>`).join('')}<button onclick="logout()" style="margin-left:auto">Log out (${esc(R)})</button></nav><main>${msg?`<p class="${bad?'err':'ok'}">${esc(msg)}</p>`:''}${body}</main>`;msg=''}
+ app.innerHTML=`<nav><b>PharmaDesk</b>${TABS[R].map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';render()">${LAB[t]}</button>`).join('')}<button onclick="logout()" style="margin-left:auto">Log out (${esc(R)})</button></nav><main>${banner()}${body}</main>`;msg=''}
 const tbl=(h,rows,empty)=>`<div class="card tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${h.length}" class="mut">${empty}</td></tr>`}</table></div>`;
 const V={
 async sell(){const q=window._q||'';const hits=q?await api('/products?q='+encodeURIComponent(q)):[];const cs=await api('/customers');
@@ -58,8 +79,9 @@ async register(){const r=await api('/register');
  return `<h2>Controlled medicines register</h2>${tbl(['Date','Medicine','Batch','Qty','Prescription','Dispensed by'],r.map(x=>`<tr><td>${new Date(x.time).toLocaleString()}</td><td>${esc(x.product)}</td><td>${esc(x.batch)}</td><td class="n">${x.qty}</td><td>${esc(x.prescription)}</td><td>${esc(x.by)}</td></tr>`),'No entries yet.')}`},
 async reports(){const s=await api('/reports/summary');
  return `<h2>Reports</h2><div class="card"><p>Sales: <b>${fmt(s.sales)}</b> birr · Margin: <b>${fmt(s.margin)}</b> · Written off: <b>${fmt(s.written_off)}</b></p><button class="b s" onclick="dlCsv()">Download sales CSV</button></div>`},
-async users(){return `<h2>Staff</h2><div class="card"><div class="row"><input id="nu" placeholder="Username"><input id="np" type="password" placeholder="Password (6+)"><select id="nr"><option>pharmacist</option><option>cashier</option><option>storekeeper</option><option>owner</option></select><button class="b" onclick="act(async()=>{await api('/users','POST',{username:v('nu'),password:v('np'),role:v('nr')});say('Staff account created.')})">Add staff</button></div></div>`}};
+async users(){return `<h2>Staff</h2><div class="card"><div class="row"><input id="nu" placeholder="Username"><input id="np" type="password" placeholder="Password (6+)"><select id="nr"><option>pharmacist</option><option>cashier</option><option>storekeeper</option><option>owner</option></select><button class="b" onclick="act(addStaff)">Add staff</button></div></div>`}};
 function addC(p){const c=cart.find(x=>x.id===p.id);c?c.qty++:cart.push({...p,qty:1});window._q='';render()}
+async function addStaff(){const n=v('nu').trim(),r=v('nr');if(n.length<3||v('np').length<6)throw new Error('Username needs 3+ characters and password 6+.');await api('/users','POST',{username:n,password:v('np'),role:r});say('Staff account "'+n+'" created as '+r+'. Give them the username and password.')}
 const sendQ=()=>act(async()=>{const r=await api('/sales','POST',{lines:cart.map(c=>({product_id:c.id,qty:c.qty})),prescription:v('rx'),customer_id:v('cu')?+v('cu'):null});cart=[];say('Sent to the queue as '+r.queue_no+'.')});
 const payQ=id=>act(async()=>{const r=await api('/sales/'+id+'/pay','POST',{method:v('m'+id),customer_id:v('c'+id)?+v('c'+id):null});say('Paid. Receipt '+r.receipt_no+', '+fmt(r.total)+' birr.')});
 const remQ=id=>act(async()=>{await api('/sales/'+id+'/remove','POST');say('Removed. Stock returned.')});
